@@ -1,0 +1,14 @@
+{
+  "Records": [
+    {
+      "messageId": "11111111-2222-3333-4444-555555555555",
+      "receiptHandle": "prueba",
+      "body": "{\"tipo\":\"PEDIDO_CREADO\",\"pedidoId\":1,\"clienteId\":1,\"producto\":\"Cafe latte\",\"cantidad\":2}",
+      "attributes": {},
+      "messageAttributes": {},
+      "eventSource": "aws:sqs",
+      "eventSourceARN": "arn:aws:sqs:us-east-1:000000000000:checkpoint-pedidos",
+      "awsRegion": "us-east-1"
+    }
+  ]
+}

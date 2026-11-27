@@ -1,0 +1,62 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >
+  Checkpoint Cafe - funcion serverless que consume la cola SQS de pedidos.
+  Se despliega con: aws cloudformation package + deploy (ver README). Usa LabRole (Learner Lab).
+
+Parameters:
+  BaseStackName:
+    Type: String
+    Default: checkpoint-base
+    Description: Stack de checkpoint-infra que exporta la cola y la URL del API Gateway
+  JwtSecret:
+    Type: String
+    NoEcho: true
+    MinLength: 32
+    Description: Mismo secreto que usa ms-auth para firmar los JWT
+
+Resources:
+  ProcesarPedidoLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: /aws/lambda/checkpoint-procesar-pedido
+      RetentionInDays: 7
+
+  ProcesarPedidoFunction:
+    Type: AWS::Lambda::Function
+    DependsOn: ProcesarPedidoLogs
+    Properties:
+      FunctionName: checkpoint-procesar-pedido
+      Description: Consume PEDIDO_CREADO desde SQS, valida el pedido y actualiza su estado en ms-pedidos
+      Runtime: java17
+      Handler: cl.checkpoint.fn.ProcesarPedidoHandler::handleRequest
+      Code: target/fn-pedidos.jar          # "aws cloudformation package" lo sube a S3
+      Role: !Sub arn:aws:iam::${AWS::AccountId}:role/LabRole
+      MemorySize: 512
+      Timeout: 30
+      Architectures: [x86_64]
+      Environment:
+        Variables:
+          API_URL:
+            Fn::ImportValue: !Sub ${BaseStackName}-ApiUrl
+          JWT_SECRET: !Ref JwtSecret
+          JWT_ISSUER: checkpoint-auth
+          JAVA_TOOL_OPTIONS: "-XX:+TieredCompilation -XX:TieredStopAtLevel=1"  # arranque en frio mas rapido
+
+  # Disparador: SQS -> Lambda (lotes de hasta 5 mensajes, reintento solo de los fallidos)
+  PedidosEventSource:
+    Type: AWS::Lambda::EventSourceMapping
+    Properties:
+      FunctionName: !Ref ProcesarPedidoFunction
+      EventSourceArn:
+        Fn::ImportValue: !Sub ${BaseStackName}-QueueArn
+      BatchSize: 5
+      MaximumBatchingWindowInSeconds: 1
+      FunctionResponseTypes: [ReportBatchItemFailures]
+      ScalingConfig:
+        MaximumConcurrency: 5
+
+Outputs:
+  FunctionName:
+    Value: !Ref ProcesarPedidoFunction
+  FunctionArn:
+    Value: !GetAtt ProcesarPedidoFunction.Arn
