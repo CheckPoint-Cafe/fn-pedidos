@@ -57,6 +57,22 @@ jobs:
           aws cloudformation deploy --template-file packaged.yml --stack-name "$FN_STACK" \
             --parameter-overrides BaseStackName="$BASE_STACK" JwtSecret="${{ secrets.JWT_SECRET }}" \
             --no-fail-on-empty-changeset --tags proyecto=checkpoint-cafe
+      - name: Reactivar el disparador SQS si esta deshabilitado
+        # Al terminar la sesion, el Learner Lab deshabilita los event source mappings (USER_INITIATED).
+        # CloudFormation no lo detecta (drift) y no lo reactiva si la plantilla no cambio.
+        run: |
+          UUID=$(aws cloudformation describe-stacks --stack-name "$FN_STACK" --query "Stacks[0].Outputs[?OutputKey=='EventSourceMappingId'].OutputValue" --output text)
+          ESTADO=$(aws lambda get-event-source-mapping --uuid "$UUID" --query State --output text)
+          echo "Disparador $UUID: $ESTADO"
+          if [ "$ESTADO" != "Enabled" ] && [ "$ESTADO" != "Enabling" ]; then
+            aws lambda update-event-source-mapping --uuid "$UUID" --enabled --query State --output text
+          fi
+          for _ in $(seq 1 30); do
+            ESTADO=$(aws lambda get-event-source-mapping --uuid "$UUID" --query State --output text)
+            [ "$ESTADO" = "Enabled" ] && { echo "Disparador habilitado"; exit 0; }
+            sleep 5
+          done
+          echo "::error::El disparador no quedo habilitado (estado: $ESTADO)"; exit 1
       - name: Invocacion de prueba con un evento SQS de ejemplo
         run: |
           aws lambda invoke --function-name checkpoint-procesar-pedido \
