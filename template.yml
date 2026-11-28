@@ -47,6 +47,7 @@ Resources:
     Type: AWS::Lambda::EventSourceMapping
     Properties:
       FunctionName: !Ref ProcesarPedidoFunction
+      Enabled: true
       EventSourceArn:
         Fn::ImportValue: !Sub ${BaseStackName}-QueueArn
       BatchSize: 5
@@ -56,6 +57,9 @@ Resources:
         MaximumConcurrency: 5
 
 Outputs:
+  EventSourceMappingId:
+    Description: UUID del disparador SQS (el workflow lo reactiva si el Learner Lab lo deshabilito)
+    Value: !Ref PedidosEventSource
   FunctionName:
     Value: !Ref ProcesarPedidoFunction
   FunctionArn:
